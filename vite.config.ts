@@ -1,10 +1,36 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 
+function precacheManifestPlugin(): Plugin {
+  return {
+    name: 'ftex-precache-manifest',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const urls = new Set<string>([
+        './',
+        './index.html',
+        './favicon.svg',
+        './manifest.webmanifest',
+      ]);
+      for (const fileName of Object.keys(bundle)) {
+        // Precache all JS, MJS, CSS, and WOFF2 fonts (skip legacy .ttf/.woff duplicates to stay fast & lean)
+        if (/\.(js|mjs|css|woff2|svg|html)$/.test(fileName)) {
+          urls.add('./' + fileName);
+        }
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: 'precache-manifest.json',
+        source: JSON.stringify({ version: Date.now(), urls: Array.from(urls) }, null, 2),
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [react()],
+  plugins: [react(), precacheManifestPlugin()],
   resolve: {
     alias: {
       'blake3-wasm/browser.js': fileURLToPath(

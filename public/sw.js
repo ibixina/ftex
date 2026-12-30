@@ -3,15 +3,36 @@
  * so editing, live preview, autocomplete, and full PDF compilation work 100% offline.
  */
 
-const SHELL_CACHE = 'ftex-shell-v1';
+const SHELL_CACHE = 'ftex-shell-v2';
 const RUNTIME_CACHE = 'ftex-runtime-v1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) =>
-      cache.addAll(['./', './index.html', './favicon.svg', './manifest.webmanifest']).catch(() => {}),
-    ),
+    caches.open(SHELL_CACHE).then(async (cache) => {
+      const baseUrls = ['./', './index.html', './favicon.svg', './manifest.webmanifest'];
+      let manifestUrls = [];
+      try {
+        const res = await fetch('./precache-manifest.json', { cache: 'no-cache' });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.urls)) manifestUrls = data.urls;
+        }
+      } catch {
+        // dev mode or offline install fallback
+      }
+      const all = Array.from(new Set([...baseUrls, ...manifestUrls]));
+      await Promise.all(
+        all.map(async (u) => {
+          try {
+            const r = await fetch(u);
+            if (r && r.ok) await cache.put(u, r);
+          } catch {
+            // ignore individual miss
+          }
+        }),
+      );
+    }),
   );
 });
 
