@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SourceLocation } from '../types/project';
 import type { LivePreviewResult, RenderedBlock } from '../preview/incrementalEngine';
 
@@ -15,18 +15,18 @@ const OVERSCAN_PX = 1400;
 interface BlockRowProps {
   block: RenderedBlock;
   isActive: boolean;
-  onMeasure?: (id: string, height: number) => void;
+  onMeasure?: (id: string, height: number, estimatedHeight: number) => void;
 }
 
 const PreviewBlockRow = React.memo(
   function PreviewBlockRow({ block, isActive, onMeasure }: BlockRowProps) {
     const elRef = useRef<HTMLDivElement | null>(null);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
       if (!onMeasure || !elRef.current) return;
       const h = elRef.current.getBoundingClientRect().height;
-      if (h > 0) onMeasure(block.id, h);
-    }, [block.id, block.renderHash, onMeasure]);
+      if (h > 0) onMeasure(block.id, h, block.estimatedHeight);
+    }, [block.id, block.renderHash, block.estimatedHeight, onMeasure]);
 
     return (
       <div
@@ -74,28 +74,33 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  const handleMeasure = useCallback((id: string, height: number) => {
-    const prev = measuredHeightsRef.current.get(id);
-    if (prev === undefined || Math.abs(prev - height) > 12) {
-      const delta = prev !== undefined ? height - prev : 0;
-      measuredHeightsRef.current.set(id, height);
-      if (shouldVirtualize) {
-        // Preserve visual anchor if a block above the current viewport changes measured height
-        const container = scrollRef.current;
-        if (container && delta !== 0) {
-          const node = container.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`);
-          if (node) {
-            const cTop = container.getBoundingClientRect().top;
-            const nBottom = node.getBoundingClientRect().bottom;
-            if (nBottom < cTop) {
-              container.scrollTop += delta * zoom;
+  const handleMeasure = useCallback(
+    (id: string, height: number, estimatedHeight: number) => {
+      const prev = measuredHeightsRef.current.get(id);
+      const oldH = prev ?? estimatedHeight;
+      if (prev === undefined || Math.abs(prev - height) > 12) {
+        const delta = height - oldH;
+        measuredHeightsRef.current.set(id, height);
+        if (shouldVirtualize) {
+          const container = scrollRef.current;
+          if (container && Math.abs(delta) > 0.5) {
+            const node = container.querySelector<HTMLElement>(
+              `[data-block-id="${CSS.escape(id)}"]`,
+            );
+            if (node) {
+              const cTop = container.getBoundingClientRect().top;
+              const nBottom = node.getBoundingClientRect().bottom;
+              if (nBottom < cTop) {
+                container.scrollTop += delta * zoom;
+              }
             }
           }
+          setMeasureVersion((v) => v + 1);
         }
-        setMeasureVersion((v) => v + 1);
       }
-    }
-  }, [shouldVirtualize, zoom]);
+    },
+    [shouldVirtualize, zoom],
+  );
 
   // Prefix sum of block offsets for O(log N) virtualization windowing
   const layout = useMemo(() => {

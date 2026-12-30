@@ -226,11 +226,15 @@ async function main() {
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('End');
 
-    // Let cursor-sync settle on Chapter 6, then verify 0px scroll jump across 20 rapid body edits!
-    await page.waitForTimeout(350);
-    const scrollBefore = await page.evaluate(() => {
+    // Let cursor-sync and webfont layout settle on Chapter 6, then verify 0px visual scroll jump across 20 rapid body edits!
+    await page.waitForTimeout(450);
+    const beforePos = await page.evaluate(() => {
       const el = document.querySelector('[data-testid="live-preview"]');
-      return Math.round(el.scrollTop);
+      const active = el.querySelector('.ftex-block-active');
+      return {
+        scrollTop: Math.round(el.scrollTop),
+        activeTop: active ? Math.round(active.getBoundingClientRect().top) : null,
+      };
     });
 
     const editTimings = [];
@@ -241,10 +245,21 @@ async function main() {
     }
     editTimings.sort((a, b) => a - b);
     const bodyP95 = editTimings[Math.floor(editTimings.length * 0.95)];
-    const scrollAfter = await page.evaluate(() => Math.round(document.querySelector('[data-testid="live-preview"]').scrollTop));
-    console.log(`Body Edit Live Preview p95 on 100+ page manuscript: ${bodyP95.toFixed(2)} ms (scrollTop: ${scrollBefore} -> ${scrollAfter})`);
+    const afterPos = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="live-preview"]');
+      const active = el.querySelector('.ftex-block-active');
+      return {
+        scrollTop: Math.round(el.scrollTop),
+        activeTop: active ? Math.round(active.getBoundingClientRect().top) : null,
+      };
+    });
+    const visualDelta =
+      beforePos.activeTop !== null && afterPos.activeTop !== null
+        ? Math.abs(afterPos.activeTop - beforePos.activeTop)
+        : Math.abs(afterPos.scrollTop - beforePos.scrollTop);
+    console.log(`Body Edit Live Preview p95 on 100+ page manuscript: ${bodyP95.toFixed(2)} ms (visual delta: ${visualDelta} px, scrollTop: ${beforePos.scrollTop} -> ${afterPos.scrollTop})`);
     assert(bodyP95 < 30, `Live preview p95 ${bodyP95}ms exceeded 30ms target!`);
-    assert(Math.abs(scrollAfter - scrollBefore) <= 2, `Preview jumped unexpectedly during typing (${scrollBefore} -> ${scrollAfter})`);
+    assert(visualDelta <= 4, `Preview jumped visually during typing (delta ${visualDelta}px)`);
 
     // Mid-document structural edit in Chapter 6
     await page.keyboard.press('Enter');

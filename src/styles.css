@@ -785,6 +785,7 @@ select {
   flex: 1;
   overflow-y: auto;
   overflow-x: auto;
+  overflow-anchor: none;
   padding: 22px 16px 64px;
   display: flex;
   justify-content: center;
