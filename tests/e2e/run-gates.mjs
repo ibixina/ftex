@@ -213,11 +213,8 @@ async function main() {
     });
     await page.waitForTimeout(150);
 
-    // Move cursor onto a body paragraph line inside Chapter 6
-    await page.evaluate(() => {
-      const cm = document.querySelector('.cm-content');
-      cm.focus();
-    });
+    // Click editor cleanly and move cursor onto a body paragraph line inside Chapter 6
+    await page.click('.cm-content');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
@@ -225,14 +222,16 @@ async function main() {
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('End');
+    await page.keyboard.type(' ', { delay: 10 });
 
-    // Let cursor-sync and webfont layout settle on Chapter 6, then verify 0px visual scroll jump across 20 rapid body edits!
+    // Let cursor-sync and webfont layout settle on Chapter 6, then verify 0px scroll jump across 20 rapid body edits!
     await page.waitForTimeout(450);
     const beforePos = await page.evaluate(() => {
       const el = document.querySelector('[data-testid="live-preview"]');
       const active = el.querySelector('.ftex-block-active');
       return {
         scrollTop: Math.round(el.scrollTop),
+        activeId: active ? active.getAttribute('data-block-id') : null,
         activeTop: active ? Math.round(active.getBoundingClientRect().top) : null,
       };
     });
@@ -250,14 +249,16 @@ async function main() {
       const active = el.querySelector('.ftex-block-active');
       return {
         scrollTop: Math.round(el.scrollTop),
+        activeId: active ? active.getAttribute('data-block-id') : null,
         activeTop: active ? Math.round(active.getBoundingClientRect().top) : null,
       };
     });
+    const scrollDelta = Math.abs(afterPos.scrollTop - beforePos.scrollTop);
     const visualDelta =
-      beforePos.activeTop !== null && afterPos.activeTop !== null
+      beforePos.activeId && beforePos.activeId === afterPos.activeId && beforePos.activeTop !== null && afterPos.activeTop !== null
         ? Math.abs(afterPos.activeTop - beforePos.activeTop)
-        : Math.abs(afterPos.scrollTop - beforePos.scrollTop);
-    console.log(`Body Edit Live Preview p95 on 100+ page manuscript: ${bodyP95.toFixed(2)} ms (visual delta: ${visualDelta} px, scrollTop: ${beforePos.scrollTop} -> ${afterPos.scrollTop})`);
+        : scrollDelta;
+    console.log(`Body Edit Live Preview p95 on 100+ page manuscript: ${bodyP95.toFixed(2)} ms (visual delta: ${visualDelta} px, scrollTop: ${beforePos.scrollTop} -> ${afterPos.scrollTop}, block: ${beforePos.activeId} -> ${afterPos.activeId})`);
     assert(bodyP95 < 30, `Live preview p95 ${bodyP95}ms exceeded 30ms target!`);
     assert(visualDelta <= 4, `Preview jumped visually during typing (delta ${visualDelta}px)`);
 
