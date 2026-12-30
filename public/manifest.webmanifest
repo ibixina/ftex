@@ -1,0 +1,16 @@
+{
+  "name": "FTeX — Zero-Latency LaTeX IDE",
+  "short_name": "FTeX",
+  "description": "Free, open-source, offline-first LaTeX IDE hosted statically on GitHub Pages.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f1117",
+  "theme_color": "#0f1117",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
