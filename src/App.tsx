@@ -218,16 +218,13 @@ export const App: React.FC = () => {
     const unsubLogs = wasmTexService.subscribeLogs((lines) => {
       setTexLog((prev) => (prev ? `${prev}\n${lines.join('\n')}` : lines.join('\n')).slice(-80_000));
     });
-    // Pre-warm TeX Live WASM engine in background after initial paint
-    const warmTimer = window.setTimeout(() => {
-      if (navigator.onLine) {
-        wasmTexService.prewarm();
-      } else {
-        void wasmTexService.refreshCacheStats();
-      }
-    }, 250);
+    // Pre-warm TeX Live WASM engine immediately on mount for sub-6s First-Visit compile
+    if (navigator.onLine) {
+      wasmTexService.prewarm();
+    } else {
+      void wasmTexService.refreshCacheStats();
+    }
     return () => {
-      window.clearTimeout(warmTimer);
       unsubStatus();
       unsubLogs();
     };
@@ -362,7 +359,9 @@ export const App: React.FC = () => {
         filePath,
         meta ? { fromLine: meta.fromLine, toLine: meta.toLine } : undefined,
       );
-      setLiveResult(live);
+      if (!(live.fastPath && live.dirtyCount === 0)) {
+        setLiveResult(live);
+      }
       setProject(nextProj);
 
       // Update latency telemetry

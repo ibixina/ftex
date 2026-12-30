@@ -160,7 +160,7 @@ const BLOCK_ENVS = new Set([
   'figure', 'figure*', 'table', 'table*',
   'itemize', 'enumerate', 'description',
   'theorem', 'lemma', 'definition', 'proposition', 'corollary', 'remark', 'example', 'proof',
-  'minted', 'lstlisting', 'verbatim', 'Verbatim',
+  'minted', 'lstlisting', 'listing', 'verbatim', 'Verbatim',
   'tikzpicture', 'quote', 'quotation', 'center',
 ]);
 
@@ -508,8 +508,9 @@ function parseSingleTexFile(
         kind = 'proof';
       } else if (envName === 'itemize' || envName === 'enumerate' || envName === 'description') {
         kind = 'list';
-      } else if (envName === 'minted' || envName === 'lstlisting' || envName === 'verbatim' || envName === 'Verbatim') {
+      } else if (envName === 'minted' || envName === 'lstlisting' || envName === 'listing' || envName === 'verbatim' || envName === 'Verbatim') {
         kind = 'code';
+        if (envName === 'listing') isStructural = true;
       } else if (envName === 'tikzpicture') {
         kind = 'tikz';
       } else if (envName === 'quote' || envName === 'quotation' || envName === 'center') {
@@ -983,6 +984,18 @@ function renderListHtml(raw: string, envName: string, ctx: RenderContext, file: 
 }
 
 function renderCodeBlockHtml(raw: string, envName: string): string {
+  if (envName === 'listing') {
+    const capM = raw.match(/\\caption(?:\[[^\]]*\])?\{([^}]+)\}/);
+    const cap = capM ? `<div class="ftex-listing-cap"><strong>Listing:</strong> ${escapeHtml(capM[1])}</div>` : '';
+    const innerMinted = raw.match(/\\begin\{minted\}[\s\S]*?\\end\{minted\}/);
+    if (innerMinted) {
+      return `${cap}${renderCodeBlockHtml(innerMinted[0], 'minted')}`;
+    }
+    const innerLst = raw.match(/\\begin\{lstlisting\}[\s\S]*?\\end\{lstlisting\}/);
+    if (innerLst) {
+      return `${cap}${renderCodeBlockHtml(innerLst[0], 'lstlisting')}`;
+    }
+  }
   if (envName === 'minted') {
     const m = raw.match(/\\begin\{minted\}(?:\[([^\]]*)\])?\{([^}]+)\}([\s\S]*?)\\end\{minted\}/);
     const opts = m?.[1] ?? '';
@@ -1041,6 +1054,7 @@ export class IncrementalLiveEngine {
   private cachedBibEntries = new Map<string, BibEntry>();
   private cachedMacros = new Map<string, MacroDef>();
   private cachedKatexMacros: Record<string, string> = {};
+  private activeIncludedFiles = new Set<string>();
   private prevResult: LivePreviewResult | null = null;
 
   update(
@@ -1067,18 +1081,42 @@ export class IncrementalLiveEngine {
       }
     }
 
-    // Parse only files whose contentHash changed
-    for (const [path, pf] of Object.entries(files)) {
-      if (pf.kind !== 'text' || !path.endsWith('.tex')) continue;
+    // Only parse .tex files actually reachable from mainFile (via \input / \include)!
+    // Prevents editing an unincluded 20,000-line appendix/notes file from doing unnecessary parsing.
+    const ensureParsed = (path: string): ParsedFileCache | undefined => {
+      const pf = files[path];
+      if (!pf || pf.kind !== 'text' || !path.endsWith('.tex')) return undefined;
       const h = fastHash(pf.content);
       const cached = this.fileCache.get(path);
-      if (!cached || cached.contentHash !== h) {
-        this.fileCache.set(path, parseSingleTexFile(path, pf.content, allPaths));
-      }
+      if (cached && cached.contentHash === h) return cached;
+      const parsed = parseSingleTexFile(path, pf.content, allPaths);
+      this.fileCache.set(path, parsed);
+      return parsed;
+    };
+
+    // If a non-main file was edited and it is NOT in the active \input graph of mainFile,
+    // return the existing live preview in O(1) (< 0.1 ms)!
+    if (
+      changedFile &&
+      changedFile !== mainFile &&
+      this.prevResult &&
+      changedFile.endsWith('.tex') &&
+      !this.activeIncludedFiles.has(changedFile)
+    ) {
+      return {
+        ...this.prevResult,
+        updateDurationMs: performance.now() - t0,
+        fastPath: true,
+        structuralChange: false,
+        dirtyCount: 0,
+      };
     }
+
     for (const p of this.fileCache.keys()) {
       if (!allPaths.has(p)) this.fileCache.delete(p);
     }
+
+    const mainParsed = ensureParsed(mainFile);
 
     // Parse bibliography files only when their content hashes change
     let bibHashAccum = 17;
@@ -1104,20 +1142,20 @@ export class IncrementalLiveEngine {
 
     // Gather macros, title/author/date, and flattened ordered RawBlocks by following \input/\include
     const macros = new Map<string, MacroDef>();
-    const mainParsed = this.fileCache.get(mainFile);
     const orderedBlocks: RawBlock[] = [];
     const visited = new Set<string>();
 
     const expandFile = (path: string) => {
       if (visited.has(path)) return;
       visited.add(path);
-      const parsed = this.fileCache.get(path);
+      const parsed = ensureParsed(path);
       if (!parsed) return;
       for (const m of parsed.preamble.macros) macros.set(m.name, m);
       for (const inp of parsed.inputs) {
         // Preamble inputs (like preamble/macros.tex)
-        const targetParsed = this.fileCache.get(inp.target);
+        const targetParsed = ensureParsed(inp.target);
         if (targetParsed && targetParsed.rawBlocks.length === 0) {
+          visited.add(inp.target);
           for (const m of targetParsed.preamble.macros) macros.set(m.name, m);
         }
       }
@@ -1139,6 +1177,7 @@ export class IncrementalLiveEngine {
         if (path.endsWith('.tex')) expandFile(path);
       }
     }
+    this.activeIncludedFiles = visited;
 
     const katexMacros: Record<string, string> = {};
     let macroHash = 7;

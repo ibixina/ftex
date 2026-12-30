@@ -77,12 +77,25 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
   const handleMeasure = useCallback((id: string, height: number) => {
     const prev = measuredHeightsRef.current.get(id);
     if (prev === undefined || Math.abs(prev - height) > 12) {
+      const delta = prev !== undefined ? height - prev : 0;
       measuredHeightsRef.current.set(id, height);
       if (shouldVirtualize) {
+        // Preserve visual anchor if a block above the current viewport changes measured height
+        const container = scrollRef.current;
+        if (container && delta !== 0) {
+          const node = container.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`);
+          if (node) {
+            const cTop = container.getBoundingClientRect().top;
+            const nBottom = node.getBoundingClientRect().bottom;
+            if (nBottom < cTop) {
+              container.scrollTop += delta * zoom;
+            }
+          }
+        }
         setMeasureVersion((v) => v + 1);
       }
     }
-  }, [shouldVirtualize]);
+  }, [shouldVirtualize, zoom]);
 
   // Prefix sum of block offsets for O(log N) virtualization windowing
   const layout = useMemo(() => {
@@ -137,11 +150,15 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
       if (idx !== -1) {
         const y = layout.offsets[idx] * zoom;
         if (y < container.scrollTop || y > container.scrollTop + container.clientHeight - 60) {
-          container.scrollTo({ top: Math.max(0, y - 120), behavior: 'smooth' });
+          const dist = Math.abs(y - container.scrollTop);
+          container.scrollTo({
+            top: Math.max(0, y - 120),
+            behavior: dist > viewportH * 1.5 ? 'instant' : 'smooth',
+          });
         }
       }
     }
-  }, [activeBlockId, layout.offsets, result.blocks, shouldVirtualize, zoom]);
+  }, [activeBlockId, layout.offsets, result.blocks, shouldVirtualize, viewportH, zoom]);
 
   const handleScroll = useCallback(() => {
     if (!shouldVirtualize || !scrollRef.current) return;

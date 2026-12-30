@@ -37,6 +37,15 @@ export const FTEX_MINTED_STY = String.raw`\NeedsTeXFormat{LaTeX2e}
 \newcommand{\newminted}[3][]{}
 \newcommand{\newmintinline}[3][]{}
 \newcommand{\mintinline}[3][]{\texttt{#3}}
+
+% Lightweight listing float environment matching minted's \begin{listing}
+\newcounter{listing}
+\renewcommand{\thelisting}{\arabic{listing}}
+\newenvironment{listing}[1][htbp]{%
+  \begin{figure}[#1]%
+  \def\fnum@figure{Listing~\thelisting}%
+  \refstepcounter{listing}%
+}{\end{figure}}
 \endinput
 `;
 

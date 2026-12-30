@@ -27,6 +27,7 @@ export function createFullFeaturePaperProject(id = 'proj-academic-paper'): Proje
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
+\usepackage{lmodern}
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{graphicx}
@@ -162,6 +163,7 @@ Figure~\ref{fig:architecture} illustrates the dual-tier execution pipeline built
 
 Listing~\ref{lst:dirty} demonstrates the core block-hashing diff routine rendered with syntax highlighting.
 
+\begin{listing}[htbp]
 \begin{minted}[linenos,frame=lines]{python}
 def incremental_patch(prev_blocks: list[str], next_blocks: list[str]) -> list[int]:
     """Return indices of dirty blocks requiring re-typesetting."""
@@ -174,7 +176,9 @@ def incremental_patch(prev_blocks: list[str], next_blocks: list[str]) -> list[in
             dirty.append(idx)
     return dirty
 \end{minted}
+\caption{Incremental block-hashing diff routine for zero-latency preview updates.}
 \label{lst:dirty}
+\end{listing}
 `,
     ),
     'sections/experiments.tex': textFile(
@@ -281,7 +285,7 @@ By pairing an incremental character-mapped live typesetter with TeX Live WebAsse
  */
 export function createStressManuscriptProject(id = 'proj-stress-100p'): Project {
   const now = Date.now();
-  const chapterCount = 12;
+  const chapterCount = 14;
   const sectionsPerChapter = 6;
   const paragraphsPerSection = 7;
 
@@ -326,6 +330,8 @@ export function createStressManuscriptProject(id = 'proj-stress-100p'): Project 
     'Atomic Git Data Synchronization Protocols',
     'Conflict-Free Peer-to-Peer WebRTC Editing',
     'Empirical Benchmarks and Large-Scale Stress Analysis',
+    'Cross-Platform Font Subsetting and Type-1 Preservation',
+    'Long-Term Reproducibility and Static Archival Guarantees',
   ];
 
   for (let ch = 1; ch <= chapterCount; ch++) {

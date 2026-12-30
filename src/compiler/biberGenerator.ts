@@ -51,16 +51,15 @@ function formatNameBlock(role: 'author' | 'editor', list: BibAuthor[]): string {
     const giv = escapeBblField(a.given);
     const givi = initialsOf(giv);
     const h = hexHash32(`${fam}|${giv}`);
-    const parts = [
-      `hash=${h}`,
+    const nameParts = [
       `family={${fam}}`,
       `familyi={${fami}}`,
     ];
     if (giv) {
-      parts.push(`given={${giv}}`);
-      parts.push(`giveni={${givi}}`);
+      nameParts.push(`given={${giv}}`);
+      nameParts.push(`giveni={${givi}}`);
     }
-    return `        {{${parts.join(',\n           ')}}}%`;
+    return `        {{un=0,uniquepart=base,hash=${h}}{%\n           ${nameParts.join(',\n           ')}}}%`;
   });
   return `      \\name{${role}}{${list.length}}{}{%\n${items.join('\n')}\n      }`;
 }
@@ -299,12 +298,18 @@ export function generateBiblatexBbl(
   const datalistKey = `${detection.sorting}/global//global/global/global`;
   const datalistKeyAlt = `${detection.sorting}/global//global/global`;
 
+  const isV33Plus = parseFloat(bblFormatVersion) >= 3.3;
+
   const renderEntries = (list: BibEntry[]) =>
     list
       .map((entry, idx) => {
         const bblType = mapBiblatexType(entry.type);
         const lines: string[] = [];
-        lines.push(`    \\entry{${entry.key}}{${bblType}}{}{}`);
+        lines.push(
+          isV33Plus
+            ? `    \\entry{${entry.key}}{${bblType}}{}{}`
+            : `    \\entry{${entry.key}}{${bblType}}{}`,
+        );
 
         if (entry.authors.length > 0) {
           lines.push(formatNameBlock('author', entry.authors));
@@ -391,11 +396,11 @@ export function generateBiblatexBbl(
           lines.push(`      \\list{institution}{1}{%\n        {${escapeBblField(inst)}}%\n      }`);
         }
         if (entry.fields.url) {
-          lines.push(`      \\verb{urlraw}\n      ${entry.fields.url.trim()}\n      \\endverb`);
-          lines.push(`      \\verb{url}\n      ${entry.fields.url.trim()}\n      \\endverb`);
+          lines.push(`      \\verb{urlraw}\n      \\verb ${entry.fields.url.trim()}\n      \\endverb`);
+          lines.push(`      \\verb{url}\n      \\verb ${entry.fields.url.trim()}\n      \\endverb`);
         }
         if (entry.fields.doi) {
-          lines.push(`      \\verb{doi}\n      ${entry.fields.doi.trim()}\n      \\endverb`);
+          lines.push(`      \\verb{doi}\n      \\verb ${entry.fields.doi.trim()}\n      \\endverb`);
         }
 
         lines.push(`    \\endentry`);

@@ -29,6 +29,29 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (data && data.type === 'PRECACHE_URLS' && Array.isArray(data.urls)) {
+    event.waitUntil(
+      caches.open(SHELL_CACHE).then((cache) =>
+        Promise.all(
+          data.urls.map(async (u) => {
+            try {
+              const hit = await cache.match(u);
+              if (!hit) {
+                const resp = await fetch(u);
+                if (resp && resp.ok) await cache.put(u, resp);
+              }
+            } catch {
+              // ignore individual offline miss
+            }
+          }),
+        ),
+      ),
+    );
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
