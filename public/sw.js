@@ -93,7 +93,7 @@ self.addEventListener('fetch', (event) => {
     if (req.headers.has('Range')) return;
     event.respondWith(
       caches.open(RUNTIME_CACHE).then(async (cache) => {
-        const cached = await cache.match(req);
+        const cached = await cache.match(req, { ignoreVary: true });
         if (cached) return cached;
         try {
           const resp = await fetch(req);
@@ -114,11 +114,13 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
-        const cached = await cache.match(req);
+        const cached =
+          (await cache.match(req, { ignoreVary: true })) ||
+          (await cache.match(url.href, { ignoreVary: true }));
         const networkPromise = fetch(req)
           .then((resp) => {
             if (resp && resp.ok) {
-              cache.put(req, resp.clone()).catch(() => {});
+              cache.put(url.href, resp.clone()).catch(() => {});
             }
             return resp;
           })
@@ -135,7 +137,9 @@ self.addEventListener('fetch', (event) => {
 
         // Navigation fallback to cached app shell when offline
         if (req.mode === 'navigate') {
-          const fallback = await cache.match('./index.html') || await cache.match('./');
+          const fallback =
+            (await cache.match('./index.html', { ignoreVary: true })) ||
+            (await cache.match('./', { ignoreVary: true }));
           if (fallback) return fallback;
         }
         return new Response('Offline — resource not cached yet', { status: 503 });
