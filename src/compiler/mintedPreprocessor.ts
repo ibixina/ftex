@@ -41,11 +41,15 @@ export const FTEX_MINTED_STY = String.raw`\NeedsTeXFormat{LaTeX2e}
 % Lightweight listing float environment matching minted's \begin{listing}
 \newcounter{listing}
 \renewcommand{\thelisting}{\arabic{listing}}
+\newcommand{\listingname}{Listing}
+\newcommand{\fnum@listing}{\listingname\nobreakspace\thelisting}
+\newcommand{\ext@listing}{lol}
+\newcommand{\fps@listing}{htbp}
+\newcommand{\ftype@listing}{4}
+\providecommand{\theHlisting}{\arabic{listing}}
 \newenvironment{listing}[1][htbp]{%
-  \begin{figure}[#1]%
-  \def\fnum@figure{Listing~\thelisting}%
-  \refstepcounter{listing}%
-}{\end{figure}}
+  \@float{listing}[#1]%
+}{\end@float}
 \endinput
 `;
 

@@ -780,126 +780,149 @@ select {
   border-right: 1px solid var(--border);
 }
 
-/* Instant Live Preview Paper Typography */
+/* Authentic LaTeX (11pt A4, 1in margin, Computer Modern) Live Preview Typography */
 .ftex-live-scroll {
   flex: 1;
   overflow-y: auto;
   overflow-x: auto;
   overflow-anchor: none;
-  padding: 22px 16px 64px;
+  padding: 20px 16px 64px;
   display: flex;
   justify-content: center;
   align-items: flex-start;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ftex-paper-frame {
+  flex-shrink: 0;
 }
 
 .ftex-paper-sheet {
-  background: var(--paper-bg);
-  color: var(--paper-text);
-  border-radius: 4px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
-  padding: 58px 66px;
-  font-family: 'Computer Modern Serif', 'Latin Modern Roman', 'STIX Two Text', Georgia, 'Times New Roman', serif;
-  font-size: 15.5px;
-  line-height: 1.62;
-  min-height: 980px;
+  background-color: #ffffff;
+  /* Subtle A4 page-break rule every 1123px (297mm @ 96dpi) so Live View mirrors real PDF pagination */
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 1121px,
+    #e2e8f0 1121px,
+    #e2e8f0 1123px
+  );
+  color: #000000;
+  border-radius: 2px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  padding: 96px 96px 104px;
+  font-family: 'KaTeX_Main', 'Latin Modern Roman', 'Computer Modern Serif', 'Times New Roman', serif;
+  font-size: 14.67px;
+  line-height: 1.38;
+  min-height: 1123px;
+  text-rendering: optimizeLegibility;
 }
 
 .ftex-preview-block {
   position: relative;
-  border-left: 3px solid transparent;
-  padding-left: 8px;
-  margin-left: -11px;
+  border-left: 2px solid transparent;
+  padding-left: 6px;
+  margin-left: -8px;
   cursor: pointer;
-  border-radius: 2px;
 }
 
 .ftex-preview-block:hover {
-  background: rgba(99, 102, 241, 0.035);
+  background: rgba(99, 102, 241, 0.03);
 }
 
 .ftex-block-active {
   border-left-color: #6366f1;
-  background: rgba(99, 102, 241, 0.055);
+  background: rgba(99, 102, 241, 0.045);
 }
 
+/* \maketitle matching article.cls */
 .ftex-doc-header {
   text-align: center;
-  margin-bottom: 26px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid #e5e7eb;
+  margin: 18px 0 22px;
 }
 
 .ftex-doc-title {
-  font-size: 24px;
-  line-height: 1.28;
-  font-weight: 700;
-  margin: 0 0 12px;
-  color: #0f172a;
+  font-size: 23px;
+  line-height: 1.24;
+  font-weight: 400;
+  margin: 0 0 16px;
+  color: #000000;
 }
 
 .ftex-doc-author {
-  font-size: 15px;
-  color: #1e293b;
-  margin-bottom: 6px;
+  font-size: 15.5px;
+  color: #000000;
+  margin-bottom: 10px;
+}
+
+.ftex-author-sep {
+  display: inline-block;
+  width: 2.6em;
 }
 
 .ftex-doc-date {
-  font-size: 13.5px;
-  color: #64748b;
+  font-size: 15px;
+  color: #000000;
 }
 
+/* \begin{abstract} matching article.cls (plain centered title + indented body, NO card box) */
 .ftex-abstract {
-  margin: 0 28px 24px;
-  padding: 14px 18px;
-  background: #f8fafc;
-  border-radius: 4px;
-  font-size: 14px;
+  margin: 14px 44px 20px;
+  font-size: 13.33px;
+  line-height: 1.36;
 }
 
 .ftex-abstract-title {
   text-align: center;
   font-weight: 700;
   margin-bottom: 6px;
-  font-size: 14.5px;
+  font-size: 13.33px;
 }
 
 .ftex-abstract p {
   margin: 0;
   text-align: justify;
+  text-indent: 1.4em;
 }
 
+/* \tableofcontents matching article.cls + hyperref (plain white, bold sections, dotted leaders + page nums) */
 .ftex-toc {
-  margin: 18px 0 26px;
-  padding: 14px 18px;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  background: #fbfdff;
+  margin: 22px 0 26px;
 }
 
 .ftex-toc-title {
-  font-size: 15px;
+  font-size: 19px;
   font-weight: 700;
-  margin-bottom: 8px;
-  color: #0f172a;
+  margin-bottom: 12px;
+  color: #000000;
 }
 
 .ftex-toc-row {
   margin: 3px 0;
-  font-size: 13.5px;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+
+.ftex-toc-lvl-2 {
+  margin-top: 9px;
+  font-weight: 700;
 }
 
 .ftex-toc-lvl-3 {
-  padding-left: 18px;
+  padding-left: 22px;
+  font-weight: 400;
 }
 
 .ftex-toc-lvl-4 {
-  padding-left: 34px;
+  padding-left: 44px;
+  font-weight: 400;
 }
 
 .ftex-toc-link {
-  display: inline-flex;
-  gap: 8px;
-  color: #1e40af;
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  color: #000099;
   text-decoration: none;
   cursor: pointer;
 }
@@ -908,10 +931,42 @@ select {
   text-decoration: underline;
 }
 
+.ftex-toc-num {
+  min-width: 24px;
+  flex-shrink: 0;
+}
+
+.ftex-toc-lvl-3 .ftex-toc-num {
+  min-width: 34px;
+}
+
+.ftex-toc-label {
+  flex-shrink: 1;
+}
+
+.ftex-toc-dots {
+  flex: 1;
+  margin: 0 6px;
+  border-bottom: 1px dotted #475569;
+  opacity: 0.7;
+  min-width: 16px;
+}
+
+.ftex-toc-lvl-2 .ftex-toc-dots {
+  border-bottom: none;
+}
+
+.ftex-toc-page {
+  flex-shrink: 0;
+  color: #000000;
+}
+
+/* Headings matching 11pt article.cls */
 .ftex-heading {
-  color: #0f172a;
+  color: #000000;
   font-weight: 700;
-  margin: 22px 0 10px;
+  margin: 22px 0 9px;
+  line-height: 1.25;
 }
 
 .ftex-h-2 {
@@ -919,27 +974,33 @@ select {
 }
 
 .ftex-h-3 {
-  font-size: 16.5px;
+  font-size: 15.8px;
 }
 
 .ftex-h-4 {
-  font-size: 15px;
+  font-size: 14.67px;
 }
 
 .ftex-sec-num {
-  margin-right: 4px;
+  margin-right: 10px;
 }
 
 .ftex-p {
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   text-align: justify;
+  hyphens: auto;
+}
+
+/* Authentic LaTeX paragraph indentation on consecutive body paragraphs */
+.ftex-kind-paragraph + .ftex-kind-paragraph .ftex-p {
+  text-indent: 1.5em;
 }
 
 .ftex-math-block {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 16px 0;
+  margin: 12px 0;
   gap: 12px;
 }
 
@@ -950,17 +1011,15 @@ select {
 }
 
 .ftex-eq-num {
-  font-size: 14px;
-  color: #334155;
+  font-size: 14.67px;
+  color: #000000;
   flex-shrink: 0;
 }
 
+/* Authentic amsthm Theorem / Definition / Lemma (plain paper, bold header, italic body, NO card box) */
 .ftex-theorem {
-  margin: 14px 0;
-  padding: 10px 14px;
-  background: #f8fafc;
-  border-left: 3px solid #4f46e5;
-  border-radius: 0 4px 4px 0;
+  margin: 11px 0;
+  text-align: justify;
 }
 
 .ftex-theorem-italic {
@@ -972,32 +1031,43 @@ select {
   font-style: normal;
 }
 
+.ftex-theorem-opt {
+  font-weight: 400;
+  font-style: normal;
+}
+
 .ftex-proof {
-  margin: 12px 0 16px;
+  margin: 10px 0 14px;
+  text-align: justify;
 }
 
 .ftex-proof-head {
   font-style: italic;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .ftex-qed {
   float: right;
-  font-size: 15px;
-  color: #334155;
+  font-size: 14px;
+  color: #000000;
 }
 
 .ftex-list {
-  margin: 8px 0 14px;
-  padding-left: 26px;
+  margin: 6px 0 11px;
+  padding-left: 28px;
 }
 
 .ftex-list li {
   margin: 4px 0;
+  text-align: justify;
+}
+
+.ftex-figure,
+.ftex-listing-figure {
+  margin: 16px 0;
 }
 
 .ftex-figure {
-  margin: 18px 0;
   text-align: center;
 }
 
@@ -1005,18 +1075,19 @@ select {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 8px 0;
+  padding: 6px 0;
 }
 
 .ftex-caption {
-  font-size: 13.5px;
-  color: #334155;
+  font-size: 13.8px;
+  color: #000000;
   margin-top: 8px;
   text-align: center;
+  line-height: 1.35;
 }
 
 .ftex-table-wrap {
-  margin: 18px 0;
+  margin: 16px 0;
   overflow-x: auto;
 }
 
@@ -1025,74 +1096,56 @@ select {
 }
 
 .ftex-table {
-  width: 100%;
+  margin: 0 auto;
   border-collapse: collapse;
-  font-size: 13.5px;
-  border-top: 2px solid #0f172a;
-  border-bottom: 2px solid #0f172a;
+  font-size: 14px;
+  border-top: 1.4px solid #000000;
+  border-bottom: 1.4px solid #000000;
 }
 
 .ftex-table th,
 .ftex-table td {
-  padding: 6px 10px;
+  padding: 4px 12px;
 }
 
 .ftex-th-row {
-  border-bottom: 1px solid #334155;
+  border-bottom: 0.9px solid #000000;
   font-weight: 700;
 }
 
+/* Authentic LaTeX minted / fancyvrb frame=lines (top & bottom horizontal rules, white paper, typewriter font) */
 .ftex-listing {
-  margin: 16px 0;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  overflow: hidden;
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
-  line-height: 1.5;
-  background: #f8fafc;
-}
-
-.ftex-listing-head {
-  display: flex;
-  justify-content: space-between;
-  padding: 4px 10px;
-  background: #e2e8f0;
-  color: #334155;
-  font-size: 10.5px;
-  font-weight: 700;
-  font-family: Inter, sans-serif;
-}
-
-.ftex-listing-cap {
-  padding: 6px 10px;
-  font-family: Georgia, serif;
-  font-size: 13px;
+  margin: 10px 0 6px;
+  border-top: 0.9px solid #000000;
+  border-bottom: 0.9px solid #000000;
+  font-family: 'KaTeX_Typewriter', 'Latin Modern Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.6px;
+  line-height: 1.42;
   background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
 }
 
 .ftex-code-block {
-  padding: 8px 0;
+  padding: 7px 0;
   overflow-x: auto;
 }
 
 .ftex-code-line {
   display: flex;
-  padding: 0 10px;
+  padding: 0 4px;
   white-space: pre;
 }
 
 .ftex-code-ln {
-  width: 28px;
-  color: #94a3b8;
+  width: 24px;
+  color: #475569;
+  font-size: 10.5px;
   text-align: right;
-  padding-right: 12px;
+  padding-right: 10px;
   user-select: none;
   flex-shrink: 0;
 }
 
-.tok-keyword { color: #4f46e5; font-weight: 600; }
+.tok-keyword { color: #4f46e5; font-weight: 700; }
 .tok-type { color: #0f766e; }
 .tok-string { color: #b45309; }
 .tok-comment { color: #64748b; font-style: italic; }
@@ -1101,27 +1154,25 @@ select {
 .tok-decorator { color: #7c3aed; }
 
 .ftex-tt {
-  font-family: ui-monospace, monospace;
-  font-size: 0.9em;
-  background: #f1f5f9;
-  padding: 1px 4px;
-  border-radius: 3px;
+  font-family: 'KaTeX_Typewriter', 'Latin Modern Mono', ui-monospace, monospace;
+  font-size: 0.95em;
 }
 
 .ftex-sc {
   font-variant: small-caps;
 }
 
-.ftex-ref,
-.ftex-cite,
-.ftex-link {
-  color: #0f766e;
+.ftex-cite {
+  color: #005959;
   text-decoration: none;
   cursor: pointer;
 }
 
-.ftex-ref {
-  color: #1d4ed8;
+.ftex-ref,
+.ftex-link {
+  color: #000099;
+  text-decoration: none;
+  cursor: pointer;
 }
 
 .ftex-ref:hover,
@@ -1139,32 +1190,31 @@ select {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 13.8px;
+  font-size: 14px;
 }
 
 .ftex-bib-item {
   display: flex;
   gap: 10px;
+  text-align: justify;
 }
 
 .ftex-bib-num {
   min-width: 28px;
-  color: #475569;
-  font-weight: 600;
+  color: #000000;
 }
 
 .ftex-img {
   max-width: 100%;
   max-height: 420px;
-  border-radius: 4px;
 }
 
 .ftex-img-placeholder,
 .ftex-tikz-fallback {
   padding: 18px 24px;
   border: 1px dashed #94a3b8;
-  border-radius: 6px;
-  background: #f8fafc;
+  border-radius: 4px;
+  background: #ffffff;
   color: #475569;
   font-family: Inter, sans-serif;
   font-size: 13px;
@@ -1174,32 +1224,39 @@ select {
   align-items: center;
 }
 
-/* PDF.js Double-Buffered Viewer */
+/* PDF.js Double-Buffered GPU-Composited Viewer (Zero Jitter Scroll) */
 .ftex-pdf-scroll {
   flex: 1;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: auto;
+  overflow-anchor: none;
   padding: 20px 16px 64px;
   position: relative;
+  -webkit-overflow-scrolling: touch;
+  will-change: scroll-position;
 }
 
 .ftex-pdf-pages {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
 }
 
 .ftex-pdf-page-card {
   position: relative;
   background: #ffffff;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-  border-radius: 3px;
+  border-radius: 2px;
   cursor: crosshair;
   overflow: hidden;
+  contain: layout paint style;
+  transform: translateZ(0);
 }
 
 .ftex-pdf-canvas {
   display: block;
+  transform: translateZ(0);
 }
 
 .ftex-pdf-page-badge {

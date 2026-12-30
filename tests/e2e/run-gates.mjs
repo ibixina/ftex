@@ -154,6 +154,37 @@ async function main() {
     assert(!pdfTxt.includes('uniquepart=base') && !pdfTxt.includes('familyi='), 'Raw BBL tokens leaked into PDF!');
     console.log('✓ Verified PDF text contains title, TikZ labels, minted Python code, and clean BibLaTeX/Biber references!');
 
+    // Verify smooth, zero-snapback 60fps PDF scrolling across multiple FPS tick intervals!
+    const pdfScrollCheck = await page.evaluate(() => {
+      return new Promise((resolve) => {
+        const el = document.querySelector('[data-testid="pdf-preview"]');
+        let frames = 0;
+        const start = performance.now();
+        let lastTop = el.scrollTop;
+        let snapBacks = 0;
+        function step(now) {
+          frames++;
+          const cur = el.scrollTop;
+          if (cur < lastTop - 1) snapBacks++;
+          lastTop = cur;
+          if (now - start >= 1600) {
+            resolve({
+              fps: Number(((frames * 1000) / (now - start)).toFixed(1)),
+              snapBacks,
+              finalScrollTop: Math.round(cur),
+            });
+          } else {
+            el.scrollTop += 14;
+            requestAnimationFrame(step);
+          }
+        }
+        requestAnimationFrame(step);
+      });
+    });
+    console.log(`PDF smooth scroll check: fps=${pdfScrollCheck.fps}, snapBacks=${pdfScrollCheck.snapBacks}, finalScrollTop=${pdfScrollCheck.finalScrollTop}`);
+    assert(pdfScrollCheck.snapBacks === 0, `PDF scroll snapped back ${pdfScrollCheck.snapBacks} time(s)!`);
+    assert(pdfScrollCheck.fps >= 50, `PDF scroll FPS dropped to ${pdfScrollCheck.fps}`);
+
     // Warm recompile after a body edit in sections/intro.tex -> MUST be < 3.5s!
     await page.evaluate(() => {
       window.__FTEX_APP__.selectFile('sections/intro.tex');

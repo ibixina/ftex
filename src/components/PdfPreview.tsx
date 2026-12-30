@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/types/src/display/api';
@@ -17,68 +17,94 @@ interface PdfPreviewProps {
   onPageCount?: (count: number) => void;
 }
 
+interface PageMetrics {
+  ptW: number;
+  ptH: number;
+}
+
+// Lightweight render concurrency limiter so fast trackpad scrolling never stalls main thread
+const MAX_CONCURRENT_RENDERS = 2;
+let activeRenders = 0;
+const renderWaiters: Array<() => void> = [];
+
+function acquireRenderSlot(): Promise<void> {
+  if (activeRenders < MAX_CONCURRENT_RENDERS) {
+    activeRenders++;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    renderWaiters.push(() => {
+      activeRenders++;
+      resolve();
+    });
+  });
+}
+
+function releaseRenderSlot(): void {
+  activeRenders = Math.max(0, activeRenders - 1);
+  const next = renderWaiters.shift();
+  if (next) next();
+}
+
 interface PdfPageCanvasProps {
   pdfDoc: PDFDocumentProxy;
   pageNumber: number;
-  zoom: number;
+  scale: number;
+  metrics: PageMetrics;
   highlightRect: SyncTexRecord | null;
   onClickPage: (pageNum: number, pdfXPt: number, pdfYPt: number) => void;
 }
 
 /**
- * Double-Buffered Native-DPI Canvas Page.
- * Renders the next frame onto an offscreen canvas FIRST and swaps pixels atomically
- * inside requestAnimationFrame -> strictly 0 ms white-flash and 0 px scroll jump!
+ * Double-Buffered Native-DPI Canvas Page with zero layout shift during scroll.
+ * Dimensions are precomputed before mount, canvas renders offscreen and swaps atomically
+ * on requestAnimationFrame, and unrelated pages never re-render when cursor moves.
  */
 const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
-  function PdfPageCanvas({ pdfDoc, pageNumber, zoom, highlightRect, onClickPage }) {
+  function PdfPageCanvas({ pdfDoc, pageNumber, scale, metrics, highlightRect, onClickPage }) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const wrapRef = useRef<HTMLDivElement | null>(null);
-    const [dims, setDims] = useState<{ w: number; h: number; ptW: number; ptH: number }>({
-      w: Math.round(595 * zoom * 1.25),
-      h: Math.round(842 * zoom * 1.25),
-      ptW: 595,
-      ptH: 842,
-    });
-    const [isVisible, setIsVisible] = useState(pageNumber <= 4);
+    const [shouldRender, setShouldRender] = useState(pageNumber <= 4);
+
+    const cssW = Math.round(metrics.ptW * scale);
+    const cssH = Math.round(metrics.ptH * scale);
 
     useEffect(() => {
       const el = wrapRef.current;
       if (!el) return;
       const io = new IntersectionObserver(
         (entries) => {
-          if (entries[0]?.isIntersecting) setIsVisible(true);
+          if (entries[0]?.isIntersecting) {
+            setShouldRender(true);
+          }
         },
-        { rootMargin: '900px 0px' },
+        { rootMargin: '1200px 0px' },
       );
       io.observe(el);
       return () => io.disconnect();
     }, []);
 
     useEffect(() => {
-      if (!isVisible) return;
+      if (!shouldRender) return;
       let cancelled = false;
       let renderTask: { cancel: () => void; promise: Promise<void> } | null = null;
+      let heldSlot = false;
 
       (async () => {
         try {
+          await acquireRenderSlot();
+          if (cancelled) {
+            releaseRenderSlot();
+            return;
+          }
+          heldSlot = true;
+
           const page: PDFPageProxy = await pdfDoc.getPage(pageNumber);
           if (cancelled) return;
 
-          const baseScale = 1.25 * zoom;
-          const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-          const cssViewport = page.getViewport({ scale: baseScale });
-          const hiViewport = page.getViewport({ scale: baseScale * dpr });
-          const ptViewport = page.getViewport({ scale: 1 });
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const hiViewport = page.getViewport({ scale: scale * dpr });
 
-          setDims({
-            w: Math.round(cssViewport.width),
-            h: Math.round(cssViewport.height),
-            ptW: ptViewport.width,
-            ptH: ptViewport.height,
-          });
-
-          // Offscreen double-buffer canvas (never clears visible canvas before ready!)
           const offscreen = document.createElement('canvas');
           offscreen.width = Math.ceil(hiViewport.width);
           offscreen.height = Math.ceil(hiViewport.height);
@@ -97,7 +123,6 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
           await task.promise;
           if (cancelled) return;
 
-          // Atomic pixel swap on next animation frame -> 0 ms white-flash!
           requestAnimationFrame(() => {
             if (cancelled) return;
             const target = canvasRef.current;
@@ -112,7 +137,12 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
             }
           });
         } catch {
-          // Render cancelled on fast update/zoom
+          // Render cancelled on fast zoom/recompile
+        } finally {
+          if (heldSlot) {
+            heldSlot = false;
+            releaseRenderSlot();
+          }
         }
       })();
 
@@ -120,13 +150,13 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
         cancelled = true;
         renderTask?.cancel();
       };
-    }, [pdfDoc, pageNumber, zoom, isVisible]);
+    }, [pdfDoc, pageNumber, scale, shouldRender]);
 
     const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const pdfXPt = ((e.clientX - rect.left) / rect.width) * dims.ptW;
-      const pdfYPt = ((e.clientY - rect.top) / rect.height) * dims.ptH;
+      const pdfXPt = ((e.clientX - rect.left) / rect.width) * metrics.ptW;
+      const pdfYPt = ((e.clientY - rect.top) / rect.height) * metrics.ptH;
       onClickPage(pageNumber, pdfXPt, pdfYPt);
     };
 
@@ -135,23 +165,23 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
         ref={wrapRef}
         className="ftex-pdf-page-card"
         data-pdf-page={pageNumber}
-        style={{ width: `${dims.w}px`, height: `${dims.h}px` }}
+        style={{ width: `${cssW}px`, height: `${cssH}px` }}
         onClick={handleClick}
         title="Click anywhere to jump to exact LaTeX source (SyncTeX)"
       >
         <canvas
           ref={canvasRef}
           className="ftex-pdf-canvas"
-          style={{ width: `${dims.w}px`, height: `${dims.h}px` }}
+          style={{ width: `${cssW}px`, height: `${cssH}px` }}
         />
-        {highlightRect && highlightRect.page === pageNumber && (
+        {highlightRect && (
           <div
             className="ftex-synctex-highlight"
             style={{
-              left: `${(highlightRect.x / dims.ptW) * 100}%`,
-              top: `${Math.max(0, ((highlightRect.y - highlightRect.h) / dims.ptH) * 100)}%`,
-              width: `${Math.max(8, Math.min(85, (highlightRect.w / dims.ptW) * 100))}%`,
-              height: `${Math.max(1.8, (highlightRect.h / dims.ptH) * 100)}%`,
+              left: `${(highlightRect.x / metrics.ptW) * 100}%`,
+              top: `${Math.max(0, ((highlightRect.y - highlightRect.h) / metrics.ptH) * 100)}%`,
+              width: `${Math.max(8, Math.min(85, (highlightRect.w / metrics.ptW) * 100))}%`,
+              height: `${Math.max(1.8, (highlightRect.h / metrics.ptH) * 100)}%`,
             }}
           />
         )}
@@ -159,6 +189,13 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
       </div>
     );
   },
+  (prev, next) =>
+    prev.pdfDoc === next.pdfDoc &&
+    prev.pageNumber === next.pageNumber &&
+    prev.scale === next.scale &&
+    prev.metrics.ptW === next.metrics.ptW &&
+    prev.metrics.ptH === next.metrics.ptH &&
+    prev.highlightRect === next.highlightRect,
 );
 
 export const PdfPreview: React.FC<PdfPreviewProps> = ({
@@ -171,40 +208,76 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({
   onPageCount,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const onPageCountRef = useRef(onPageCount);
+  onPageCountRef.current = onPageCount;
+  const onJumpRef = useRef(onJumpToSource);
+  onJumpRef.current = onJumpToSource;
+
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
   const [pageCount, setPageCount] = useState(0);
+  const [pageMetrics, setPageMetrics] = useState<PageMetrics>({ ptW: 595.28, ptH: 841.89 });
+  const [containerWidth, setContainerWidth] = useState(760);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<SyncTexRecord | null>(null);
 
+  // Track container width smoothly so PDF pages auto-fit the preview pane cleanly
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      const w = el.clientWidth;
+      if (w > 120) setContainerWidth(w);
+    };
+    updateWidth();
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Load PDF ONLY when pdfBytes identity actually changes (never on parent FPS/state ticks!)
   useEffect(() => {
     if (!pdfBytes) return;
     let cancelled = false;
     const savedScrollTop = scrollRef.current?.scrollTop ?? 0;
 
-    // Copy bytes so PDF.js worker transfer never detaches our downloadable buffer
     const cloned = new Uint8Array(pdfBytes.byteLength);
     cloned.set(pdfBytes);
 
     const loadingTask = pdfjsLib.getDocument({ data: cloned });
     loadingTask.promise
-      .then((doc) => {
+      .then(async (doc) => {
+        if (cancelled) {
+          void doc.destroy();
+          return;
+        }
+        // Pre-measure exact page 1 size in PDF points BEFORE mounting cards -> 0 layout shift!
+        let metrics: PageMetrics = { ptW: 595.28, ptH: 841.89 };
+        try {
+          const p1 = await doc.getPage(1);
+          const vp = p1.getViewport({ scale: 1 });
+          metrics = { ptW: vp.width, ptH: vp.height };
+        } catch {
+          // keep A4 default
+        }
         if (cancelled) {
           void doc.destroy();
           return;
         }
         setLoadError(null);
+        setPageMetrics(metrics);
         setPdfDoc((prev) => {
-          if (prev) void prev.destroy();
+          if (prev && prev !== doc) void prev.destroy();
           return doc;
         });
         setPageCount(doc.numPages);
-        onPageCount?.(doc.numPages);
-        // Preserve scroll position atomically across PDF updates (0 px scroll jump)
-        requestAnimationFrame(() => {
-          if (scrollRef.current && savedScrollTop > 0) {
-            scrollRef.current.scrollTop = savedScrollTop;
-          }
-        });
+        onPageCountRef.current?.(doc.numPages);
+        if (savedScrollTop > 0) {
+          requestAnimationFrame(() => {
+            if (scrollRef.current) {
+              scrollRef.current.scrollTop = savedScrollTop;
+            }
+          });
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -215,25 +288,58 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [pdfBytes, onPageCount]);
+  }, [pdfBytes]);
 
-  // Forward SyncTeX: smoothly highlight cursor location in PDF
+  // Cleanup PDF document on unmount
+  useEffect(() => {
+    return () => {
+      setPdfDoc((prev) => {
+        if (prev) void prev.destroy();
+        return null;
+      });
+    };
+  }, []);
+
+  // Forward SyncTeX: highlight cursor location in PDF without triggering full rerenders
   useEffect(() => {
     if (!syncTex || !cursor) {
       setHighlight(null);
       return;
     }
     const rec = syncTex.sourceToPdf(cursor.file, cursor.line);
-    setHighlight(rec);
+    setHighlight((prev) => {
+      if (
+        prev &&
+        rec &&
+        prev.page === rec.page &&
+        Math.abs(prev.x - rec.x) < 1 &&
+        Math.abs(prev.y - rec.y) < 1
+      ) {
+        return prev;
+      }
+      return rec;
+    });
   }, [syncTex, cursor]);
 
   const handleClickPage = useCallback(
     (pageNum: number, pdfXPt: number, pdfYPt: number) => {
       if (!syncTex) return;
       const loc = syncTex.pdfToSource(pageNum, pdfXPt, pdfYPt);
-      if (loc) onJumpToSource(loc);
+      if (loc) onJumpRef.current(loc);
     },
-    [syncTex, onJumpToSource],
+    [syncTex],
+  );
+
+  // Match A4 page width cleanly to pane width (capped to natural 96dpi/1.28x scale) multiplied by zoom
+  const effectiveScale = useMemo(() => {
+    const availW = Math.max(320, containerWidth - 40);
+    const fitScale = Math.min(1.28, availW / pageMetrics.ptW);
+    return +(fitScale * zoom).toFixed(4);
+  }, [containerWidth, pageMetrics.ptW, zoom]);
+
+  const pageNumbers = useMemo(
+    () => Array.from({ length: pageCount }, (_, i) => i + 1),
+    [pageCount],
   );
 
   return (
@@ -259,13 +365,14 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({
       )}
       {pdfDoc && (
         <div className="ftex-pdf-pages">
-          {Array.from({ length: pageCount }, (_, i) => i + 1).map((num) => (
+          {pageNumbers.map((num) => (
             <PdfPageCanvas
               key={num}
               pdfDoc={pdfDoc}
               pageNumber={num}
-              zoom={zoom}
-              highlightRect={highlight}
+              scale={effectiveScale}
+              metrics={pageMetrics}
+              highlightRect={highlight && highlight.page === num ? highlight : null}
               onClickPage={handleClickPage}
             />
           ))}

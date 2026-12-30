@@ -82,6 +82,8 @@ describe('IncrementalLiveEngine performance & fidelity', () => {
     expect(fullHtml).toContain('Knuth');
     expect(fullHtml).toContain('Vaswani');
     expect(fullHtml).toContain('data-src-col=');
+    expect(fullHtml).toContain('Listing 1:');
+    expect(fullHtml).not.toContain('lrrr@');
   });
 
   it('achieves < 10 ms p95 body edits and < 50 ms mid-document structural edits on 100+ page manuscript', () => {

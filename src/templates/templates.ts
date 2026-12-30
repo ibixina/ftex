@@ -139,7 +139,7 @@ Figure~\ref{fig:architecture} illustrates the dual-tier execution pipeline built
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[
-  node distance=1.4cm and 1.1cm,
+  node distance=1.35cm and 1.65cm,
   box/.style={rectangle, rounded corners=4pt, draw=blue!60!black, fill=blue!6, very thick, minimum width=2.5cm, minimum height=0.95cm, align=center, font=\small},
   fast/.style={rectangle, rounded corners=4pt, draw=teal!70!black, fill=teal!8, very thick, minimum width=2.6cm, minimum height=0.95cm, align=center, font=\small},
   arrow/.style={-{Stealth[length=2.5mm]}, thick, draw=black!75}

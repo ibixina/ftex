@@ -200,8 +200,8 @@ export function renderTikzPreviewSvg(rawTikzBody: string): string {
   const edges: TikzEdge[] = [];
 
   const SCALE = 58;
-  const GAP_X = 165;
-  const GAP_Y = 92;
+  const GAP_X = 200;
+  const GAP_Y = 98;
 
   // Parse \node[opts] (id) at (x,y) {label};
   const nodeRe = /\\node\s*(?:\[([^\]]*)\])?\s*(?:\(([^)]+)\))?\s*(?:at\s*\(\s*([-+]?\d*\.?\d+)\s*,\s*([-+]?\d*\.?\d+)\s*\))?\s*\{([\s\S]*?)\}\s*;/g;

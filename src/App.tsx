@@ -1020,7 +1020,9 @@ export const App: React.FC = () => {
                     setMetrics((prev) => ({ ...prev, autocompleteLastMs: ms }))
                   }
                   onFpsSample={(fps) =>
-                    setMetrics((prev) => ({ ...prev, editorFps: fps }))
+                    setMetrics((prev) =>
+                      prev.editorFps === fps ? prev : { ...prev, editorFps: fps },
+                    )
                   }
                   onCompileShortcut={() => void handleCompilePdf()}
                 />
@@ -1083,7 +1085,9 @@ export const App: React.FC = () => {
                   isCompiling={isCompilingPdf}
                   onJumpToSource={handleJumpToLocation}
                   onPageCount={(count) =>
-                    setMetrics((prev) => ({ ...prev, pdfPageCount: count }))
+                    setMetrics((prev) =>
+                      prev.pdfPageCount === count ? prev : { ...prev, pdfPageCount: count },
+                    )
                   }
                 />
               )}

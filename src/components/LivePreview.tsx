@@ -56,23 +56,34 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
   const measuredHeightsRef = useRef<Map<string, number>>(new Map());
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportH, setViewportH] = useState(900);
+  const [containerW, setContainerW] = useState(760);
   const [measureVersion, setMeasureVersion] = useState(0);
   const lastTrackedBlockRef = useRef<string | null>(null);
 
   const shouldVirtualize = result.blocks.length > VIRTUALIZE_THRESHOLD;
 
-  // Measure viewport height
+  // Measure viewport dimensions so Live View matches A4 PDF page width proportionally!
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     setViewportH(el.clientHeight || 900);
+    setContainerW(el.clientWidth || 760);
     const ro = new ResizeObserver((entries) => {
-      const h = entries[0]?.contentRect.height;
-      if (h && h > 0) setViewportH(h);
+      const rect = entries[0]?.contentRect;
+      if (rect?.height && rect.height > 0) setViewportH(rect.height);
+      if (rect?.width && rect.width > 120) setContainerW(rect.width);
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Exact A4 paper width (794px at 96dpi) scaled proportionally to fit pane width, matching PdfPreview!
+  const A4_BASE_W = 794;
+  const effectiveScale = useMemo(() => {
+    const availW = Math.max(320, containerW - 40);
+    const fitScale = Math.min(0.96, availW / A4_BASE_W);
+    return +(fitScale * zoom).toFixed(4);
+  }, [containerW, zoom]);
 
   const handleMeasure = useCallback(
     (id: string, height: number, estimatedHeight: number) => {
@@ -91,7 +102,7 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
               const cTop = container.getBoundingClientRect().top;
               const nBottom = node.getBoundingClientRect().bottom;
               if (nBottom < cTop) {
-                container.scrollTop += delta * zoom;
+                container.scrollTop += delta * effectiveScale;
               }
             }
           }
@@ -99,7 +110,7 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
         }
       }
     },
-    [shouldVirtualize, zoom],
+    [shouldVirtualize, effectiveScale],
   );
 
   // Prefix sum of block offsets for O(log N) virtualization windowing
@@ -153,7 +164,7 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
     } else if (shouldVirtualize) {
       const idx = result.blocks.findIndex((b) => b.id === activeBlockId);
       if (idx !== -1) {
-        const y = layout.offsets[idx] * zoom;
+        const y = layout.offsets[idx] * effectiveScale;
         if (y < container.scrollTop || y > container.scrollTop + container.clientHeight - 60) {
           const dist = Math.abs(y - container.scrollTop);
           container.scrollTo({
@@ -163,7 +174,7 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
         }
       }
     }
-  }, [activeBlockId, layout.offsets, result.blocks, shouldVirtualize, viewportH, zoom]);
+  }, [activeBlockId, layout.offsets, result.blocks, shouldVirtualize, viewportH, effectiveScale]);
 
   const handleScroll = useCallback(() => {
     if (!shouldVirtualize || !scrollRef.current) return;
@@ -182,8 +193,8 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
     }
     const blocks = result.blocks;
     const offsets = layout.offsets;
-    const minY = Math.max(0, scrollTop / zoom - OVERSCAN_PX);
-    const maxY = (scrollTop + viewportH) / zoom + OVERSCAN_PX;
+    const minY = Math.max(0, scrollTop / effectiveScale - OVERSCAN_PX);
+    const maxY = (scrollTop + viewportH) / effectiveScale + OVERSCAN_PX;
 
     // Binary search start index
     let lo = 0;
@@ -207,7 +218,7 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
     const topPad = offsets[start];
     const bottomPad = Math.max(0, layout.totalHeight - offsets[end]);
     return { start, end, topPad, bottomPad };
-  }, [layout, result.blocks, scrollTop, shouldVirtualize, viewportH, zoom]);
+  }, [layout, result.blocks, scrollTop, shouldVirtualize, viewportH, effectiveScale]);
 
   // Exact character-level inverse click-to-source handler + internal cross-ref/TOC/citation jumps!
   const handlePreviewClick = useCallback(
@@ -228,7 +239,7 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
           } else {
             const idx = result.blocks.findIndex((b) => b.id === bid);
             if (idx !== -1) {
-              container.scrollTo({ top: Math.max(0, layout.offsets[idx] * zoom - 80), behavior: 'smooth' });
+              container.scrollTo({ top: Math.max(0, layout.offsets[idx] * effectiveScale - 80), behavior: 'smooth' });
             }
           }
         }
@@ -268,7 +279,7 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
         });
       }
     },
-    [layout.offsets, onJumpToSource, result.blocks, zoom],
+    [layout.offsets, onJumpToSource, result.blocks, effectiveScale],
   );
 
   const visibleBlocks = result.blocks.slice(visibleSlice.start, visibleSlice.end);
@@ -282,33 +293,39 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
       onClick={handlePreviewClick}
     >
       <div
-        className="ftex-paper-sheet"
+        className="ftex-paper-frame"
         style={{
-          transform: zoom === 1 ? undefined : `scale(${zoom})`,
-          transformOrigin: 'top center',
-          width: 'min(816px, calc(100% - 32px))',
+          width: `${Math.round(A4_BASE_W * effectiveScale)}px`,
         }}
       >
-        {visibleSlice.topPad > 0 && (
-          <div style={{ height: `${visibleSlice.topPad}px` }} aria-hidden="true" />
-        )}
-        {visibleBlocks.map((blk) => (
-          <PreviewBlockRow
-            key={blk.id}
-            block={blk}
-            isActive={blk.id === activeBlockId}
-            onMeasure={shouldVirtualize ? handleMeasure : undefined}
-          />
-        ))}
-        {visibleSlice.bottomPad > 0 && (
-          <div style={{ height: `${visibleSlice.bottomPad}px` }} aria-hidden="true" />
-        )}
-        {result.blocks.length === 0 && (
-          <div className="ftex-empty-preview">
-            Start writing LaTeX between <code>\begin&#123;document&#125;</code> and{' '}
-            <code>\end&#123;document&#125;</code> for instant live preview.
-          </div>
-        )}
+        <div
+          className="ftex-paper-sheet"
+          style={{
+            width: `${A4_BASE_W}px`,
+            zoom: effectiveScale,
+          }}
+        >
+          {visibleSlice.topPad > 0 && (
+            <div style={{ height: `${visibleSlice.topPad}px` }} aria-hidden="true" />
+          )}
+          {visibleBlocks.map((blk) => (
+            <PreviewBlockRow
+              key={blk.id}
+              block={blk}
+              isActive={blk.id === activeBlockId}
+              onMeasure={shouldVirtualize ? handleMeasure : undefined}
+            />
+          ))}
+          {visibleSlice.bottomPad > 0 && (
+            <div style={{ height: `${visibleSlice.bottomPad}px` }} aria-hidden="true" />
+          )}
+          {result.blocks.length === 0 && (
+            <div className="ftex-empty-preview">
+              Start writing LaTeX between <code>\begin&#123;document&#125;</code> and{' '}
+              <code>\end&#123;document&#125;</code> for instant live preview.
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -565,7 +565,7 @@ interface RenderContext {
   citationOrder: string[];
   bibStyle: string;
   files: Record<string, ProjectFile>;
-  tocItems: Array<{ level: number; number: string; titleHtml: string; blockId: string }>;
+  tocItems: Array<{ level: number; number: string; titleHtml: string; blockId: string; page?: number }>;
   docTitle?: string;
   docAuthor?: string;
   docDate?: string;
@@ -615,6 +615,8 @@ function renderInlineLatex(
   let line = startLine;
   let col = 1;
   let out = '';
+  let thanksCount = 0;
+  const THANKS_SYMBOLS = ['*', '†', '‡', '§', '¶'];
 
   const adv = (k = 1) => {
     for (let t = 0; t < k && i < n; t++) {
@@ -737,11 +739,12 @@ function renderInlineLatex(
       }
       if (cmd === 'textbackslash') {
         if (text.slice(i, i + 2) === '{}') adv(2);
+        else if (text[i] === ' ') adv(1);
         out += '\\';
         continue;
       }
       if (cmd === 'and') {
-        out += '<span class="ftex-author-sep"> &nbsp;·&nbsp; </span>';
+        out += '<span class="ftex-author-sep"></span>';
         continue;
       }
       if (cmd === 'label') {
@@ -767,7 +770,9 @@ function renderInlineLatex(
           else if (cmd === 'textsc') out += `<span class="ftex-sc">${inner}</span>`;
           else if (cmd === 'underline') out += `<u>${inner}</u>`;
           else if (cmd === 'thanks' || cmd === 'footnote') {
-            out += `<sup class="ftex-fn" title="${escapeHtml(grp.value.replace(/\\[a-zA-Z]+/g, ''))}">*</sup>`;
+            const sym = THANKS_SYMBOLS[thanksCount % THANKS_SYMBOLS.length];
+            thanksCount++;
+            out += `<sup class="ftex-fn" title="${escapeHtml(grp.value.replace(/\\[a-zA-Z]+/g, ''))}">${sym}</sup>`;
           } else out += inner;
           adv(grp.end - i);
           continue;
@@ -931,11 +936,17 @@ function renderCitationHtml(
 }
 
 function renderTabularHtml(raw: string, ctx: RenderContext, file: string, startLine: number): string {
-  const m = raw.match(/\\begin\{tabular\}\{([^}]*)\}([\s\S]*?)\\end\{tabular\}/);
-  if (!m) return '';
-  const colSpec = m[1].replace(/[^lcrp]/g, '');
+  const startM = raw.match(/\\begin\{tabular\}\s*\{/);
+  if (!startM || startM.index === undefined) return '';
+  const specGrp = readBraceGroup(raw, startM.index + startM[0].length - 1);
+  if (!specGrp) return '';
+  const endIdx = raw.indexOf('\\end{tabular}', specGrp.end);
+  if (endIdx === -1) return '';
+
+  const colSpec = specGrp.value.replace(/@\{[^}]*\}/g, '').replace(/[^lcrp]/g, '');
   const aligns = Array.from(colSpec).map((c) => (c === 'r' ? 'right' : c === 'c' ? 'center' : 'left'));
-  const body = m[2]
+  const rawBody = raw.slice(specGrp.end, endIdx);
+  const body = rawBody
     .replace(/\\toprule|\\midrule|\\bottomrule|\\hline|\\cline\{[^}]+\}/g, ' __RULE__ ')
     .trim();
 
@@ -944,7 +955,7 @@ function renderTabularHtml(raw: string, ctx: RenderContext, file: string, startL
     .map((r) => r.trim())
     .filter((r) => r && r !== '__RULE__');
 
-  let hasHeader = m[2].includes('\\midrule') || m[2].includes('\\toprule');
+  const hasHeader = rawBody.includes('\\midrule') || rawBody.includes('\\toprule');
   const rowsHtml = rawRows
     .map((row, rIdx) => {
       const cleaned = row.replace(/__RULE__/g, '').trim();
@@ -983,17 +994,19 @@ function renderListHtml(raw: string, envName: string, ctx: RenderContext, file: 
   return `<${tag} class="ftex-list ftex-list-${envName}">${lis}</${tag}>`;
 }
 
-function renderCodeBlockHtml(raw: string, envName: string): string {
+function renderCodeBlockHtml(raw: string, envName: string, num = ''): string {
   if (envName === 'listing') {
     const capM = raw.match(/\\caption(?:\[[^\]]*\])?\{([^}]+)\}/);
-    const cap = capM ? `<div class="ftex-listing-cap"><strong>Listing:</strong> ${escapeHtml(capM[1])}</div>` : '';
+    const cap = capM
+      ? `<figcaption class="ftex-caption">Listing ${escapeHtml(num || '1')}: ${escapeHtml(capM[1])}</figcaption>`
+      : '';
     const innerMinted = raw.match(/\\begin\{minted\}[\s\S]*?\\end\{minted\}/);
     if (innerMinted) {
-      return `${cap}${renderCodeBlockHtml(innerMinted[0], 'minted')}`;
+      return `<figure class="ftex-listing-figure">${renderCodeBlockHtml(innerMinted[0], 'minted', num)}${cap}</figure>`;
     }
     const innerLst = raw.match(/\\begin\{lstlisting\}[\s\S]*?\\end\{lstlisting\}/);
     if (innerLst) {
-      return `${cap}${renderCodeBlockHtml(innerLst[0], 'lstlisting')}`;
+      return `<figure class="ftex-listing-figure">${renderCodeBlockHtml(innerLst[0], 'lstlisting', num)}${cap}</figure>`;
     }
   }
   if (envName === 'minted') {
@@ -1002,7 +1015,7 @@ function renderCodeBlockHtml(raw: string, envName: string): string {
     const lang = m?.[2] ?? 'text';
     const body = m?.[3] ?? '';
     const lineNos = /\blinenos\b/.test(opts);
-    return `<div class="ftex-listing"><div class="ftex-listing-head"><span>${escapeHtml(lang.toUpperCase())}</span><span class="ftex-listing-badge">minted</span></div>${highlightCodeToHtml(body, lang, lineNos)}</div>`;
+    return `<div class="ftex-listing">${highlightCodeToHtml(body, lang, lineNos)}</div>`;
   }
   if (envName === 'lstlisting') {
     const m = raw.match(/\\begin\{lstlisting\}(?:\[([^\]]*)\])?([\s\S]*?)\\end\{lstlisting\}/);
@@ -1011,8 +1024,8 @@ function renderCodeBlockHtml(raw: string, envName: string): string {
     const capM = opts.match(/caption\s*=\s*\{([^}]+)\}/);
     const lang = langM?.[1] ?? 'text';
     const body = m?.[2] ?? '';
-    const cap = capM ? `<div class="ftex-listing-cap"><strong>Listing:</strong> ${escapeHtml(capM[1])}</div>` : '';
-    return `<div class="ftex-listing">${cap}<div class="ftex-listing-head"><span>${escapeHtml(lang.toUpperCase())}</span><span class="ftex-listing-badge">listings</span></div>${highlightCodeToHtml(body, lang, true)}</div>`;
+    const cap = capM ? `<div class="ftex-caption">Listing ${escapeHtml(num || '1')}: ${escapeHtml(capM[1])}</div>` : '';
+    return `<div class="ftex-listing">${highlightCodeToHtml(body, lang, true)}</div>${cap}`;
   }
   const inner = raw
     .replace(/^\\begin\{[Vv]erbatim\}(?:\[[^\]]*\])?/, '')
@@ -1199,6 +1212,7 @@ export class IncrementalLiveEngine {
     let figNum = 0;
     let tabNum = 0;
     let thmNum = 0;
+    let lstNum = 0;
 
     const labelNumbers = new Map<string, { number: string; kind: string; blockId: string }>();
     const blockNumbers = new Map<string, string>();
@@ -1267,6 +1281,14 @@ export class IncrementalLiveEngine {
         for (const l of blk.meta?.labels || []) {
           labelNumbers.set(l, { number: numStr, kind: blk.meta?.envName || 'theorem', blockId: bid });
         }
+      } else if (blk.kind === 'code' && blk.meta?.envName === 'listing') {
+        lstNum++;
+        numStr = `${lstNum}`;
+        blockNumbers.set(bid, numStr);
+        sigParts.push(`L:${bid}:${numStr}`);
+        for (const l of blk.meta?.labels || []) {
+          labelNumbers.set(l, { number: numStr, kind: 'listing', blockId: bid });
+        }
       } else if (blk.meta?.labels?.length) {
         for (const l of blk.meta.labels) {
           labelNumbers.set(l, { number: `${sec || 1}`, kind: 'item', blockId: bid });
@@ -1324,17 +1346,21 @@ export class IncrementalLiveEngine {
       docDate: mainParsed?.preamble.date,
     };
 
-    // Build TOC items
+    // Build TOC items with estimated page numbers matching A4 LaTeX geometry
+    let runningPx = 0;
     for (const blk of orderedBlocks) {
       if (blk.kind === 'heading' && (blk.meta?.level ?? 2) <= 4) {
         const num = blockNumbers.get(blk.localId) ?? '';
+        const estPage = Math.max(1, Math.floor(runningPx / 920) + 1);
         tocItems.push({
           level: blk.meta?.level ?? 2,
           number: num,
           titleHtml: renderInlineLatex(blk.meta?.title ?? '', ctx, blk.file, blk.startLine, false),
           blockId: blk.localId,
+          page: estPage,
         });
       }
+      runningPx += this.estimateHeight(blk);
     }
 
     const tocSalt = fastHash(
@@ -1586,7 +1612,7 @@ export class IncrementalLiveEngine {
         const rows = ctx.tocItems
           .map(
             (t) =>
-              `<div class="ftex-toc-row ftex-toc-lvl-${t.level}"><a class="ftex-toc-link" data-jump-block="${escapeHtml(t.blockId)}"><span class="ftex-toc-num">${escapeHtml(t.number)}</span><span class="ftex-toc-label">${t.titleHtml}</span></a></div>`,
+              `<div class="ftex-toc-row ftex-toc-lvl-${t.level}"><a class="ftex-toc-link" data-jump-block="${escapeHtml(t.blockId)}"><span class="ftex-toc-num">${escapeHtml(t.number)}</span><span class="ftex-toc-label">${t.titleHtml}</span><span class="ftex-toc-dots"></span><span class="ftex-toc-page">${t.page ?? 1}</span></a></div>`,
           )
           .join('');
         return `<nav class="ftex-toc"><div class="ftex-toc-title">Contents</div>${rows}</nav>`;
@@ -1629,11 +1655,10 @@ export class IncrementalLiveEngine {
         let body = bodyRaw;
         const optM = bodyRaw.match(/^\[([^\]]+)\]/);
         if (optM) {
-          optTitle = ` (${renderInlineLatex(optM[1], ctx, blk.file, blk.startLine, false)})`;
+          optTitle = `<span class="ftex-theorem-opt"> (${renderInlineLatex(optM[1], ctx, blk.file, blk.startLine, false)})</span>`;
           body = bodyRaw.slice(optM[0].length).trim();
         }
-        const isItalic = env === 'theorem' || env === 'lemma' || env === 'proposition' || env === 'corollary';
-        return `<div class="ftex-theorem${isItalic ? ' ftex-theorem-italic' : ''}"><span class="ftex-theorem-head">${escapeHtml(labelTitle)} ${escapeHtml(num)}${optTitle}.</span> ${renderInlineLatex(body, ctx, blk.file, blk.startLine + 1, true)}</div>`;
+        return `<div class="ftex-theorem ftex-theorem-italic"><span class="ftex-theorem-head">${escapeHtml(labelTitle)} ${escapeHtml(num)}</span>${optTitle}<span class="ftex-theorem-head">.</span> ${renderInlineLatex(body, ctx, blk.file, blk.startLine + 1, true)}</div>`;
       }
 
       case 'proof': {
@@ -1651,7 +1676,7 @@ export class IncrementalLiveEngine {
       }
 
       case 'code': {
-        return renderCodeBlockHtml(blk.raw, blk.meta?.envName ?? 'verbatim');
+        return renderCodeBlockHtml(blk.raw, blk.meta?.envName ?? 'verbatim', num);
       }
 
       case 'tikz': {
@@ -1664,7 +1689,7 @@ export class IncrementalLiveEngine {
         if (capM && capM.index !== undefined) {
           const grp = readBraceGroup(blk.raw, capM.index + capM[0].length - 1);
           if (grp) {
-            captionHtml = `<figcaption class="ftex-caption"><strong>Figure ${escapeHtml(num)}:</strong> ${renderInlineLatex(grp.value, ctx, blk.file, blk.startLine, false)}</figcaption>`;
+            captionHtml = `<figcaption class="ftex-caption">Figure ${escapeHtml(num)}: ${renderInlineLatex(grp.value, ctx, blk.file, blk.startLine, false)}</figcaption>`;
           }
         }
         let mediaHtml = '';
@@ -1686,7 +1711,7 @@ export class IncrementalLiveEngine {
         if (capM && capM.index !== undefined) {
           const grp = readBraceGroup(blk.raw, capM.index + capM[0].length - 1);
           if (grp) {
-            captionHtml = `<div class="ftex-caption ftex-table-cap"><strong>Table ${escapeHtml(num)}:</strong> ${renderInlineLatex(grp.value, ctx, blk.file, blk.startLine, false)}</div>`;
+            captionHtml = `<div class="ftex-caption ftex-table-cap">Table ${escapeHtml(num)}: ${renderInlineLatex(grp.value, ctx, blk.file, blk.startLine, false)}</div>`;
           }
         }
         const tabHtml = renderTabularHtml(blk.raw, ctx, blk.file, blk.startLine);
