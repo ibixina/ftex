@@ -28,6 +28,7 @@ import {
 } from '../github/githubSync';
 
 const TOKEN_STORAGE_KEY = 'ftex-github-pat-local';
+let sessionTokenMemory = '';
 
 interface GitHubModalProps {
   project: Project;
@@ -51,8 +52,12 @@ export const GitHubModal: React.FC<GitHubModalProps> = ({
   onUpdateProjectLink,
 }) => {
   const [token, setToken] = useState<string>(
-    () => localStorage.getItem(TOKEN_STORAGE_KEY) || '',
+    () => sessionTokenMemory || localStorage.getItem(TOKEN_STORAGE_KEY) || '',
   );
+  const handleTokenChange = (next: string) => {
+    sessionTokenMemory = next;
+    setToken(next);
+  };
   const [rememberToken, setRememberToken] = useState<boolean>(
     () => Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)),
   );
@@ -317,7 +322,7 @@ export const GitHubModal: React.FC<GitHubModalProps> = ({
             className="ftex-input"
             placeholder="GitHub Personal Access Token (stored locally in your browser only)"
             value={token}
-            onChange={(e) => setToken(e.target.value)}
+            onChange={(e) => handleTokenChange(e.target.value)}
             data-testid="github-token-input"
           />
           <label className="ftex-check-label">
