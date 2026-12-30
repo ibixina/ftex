@@ -89,6 +89,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = React.memo(
           offCtx.fillRect(0, 0, offscreen.width, offscreen.height);
 
           const task = page.render({
+            canvas: offscreen,
             canvasContext: offCtx,
             viewport: hiViewport,
           });

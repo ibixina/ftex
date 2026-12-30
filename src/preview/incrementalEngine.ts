@@ -1080,17 +1080,27 @@ export class IncrementalLiveEngine {
       if (!allPaths.has(p)) this.fileCache.delete(p);
     }
 
-    // Parse bibliography files
-    const bibEntries = new Map<string, BibEntry>();
+    // Parse bibliography files only when their content hashes change
     let bibHashAccum = 17;
     for (const [path, pf] of Object.entries(files)) {
       if (pf.kind === 'text' && path.endsWith('.bib')) {
         bibHashAccum = (bibHashAccum * 31 + fastHash(pf.content)) >>> 0;
-        for (const e of parseBibFile(pf.content, path)) {
-          bibEntries.set(e.key, e);
-        }
       }
     }
+    const bibEntries =
+      bibHashAccum === this.prevBibHash && this.cachedBibEntries.size > 0
+        ? this.cachedBibEntries
+        : (() => {
+            const nextBib = new Map<string, BibEntry>();
+            for (const [path, pf] of Object.entries(files)) {
+              if (pf.kind === 'text' && path.endsWith('.bib')) {
+                for (const e of parseBibFile(pf.content, path)) {
+                  nextBib.set(e.key, e);
+                }
+              }
+            }
+            return nextBib;
+          })();
 
     // Gather macros, title/author/date, and flattened ordered RawBlocks by following \input/\include
     const macros = new Map<string, MacroDef>();
@@ -1288,26 +1298,57 @@ export class IncrementalLiveEngine {
       }
     }
 
-    const globalSalt = fastHash(`${structuralSig}#${macroHash}#${bibHashAccum}`);
+    const tocSalt = fastHash(
+      tocItems.map((t) => `${t.blockId}:${t.number}:${t.titleHtml}`).join('|'),
+    );
+    const bibSalt = fastHash(`${bibHashAccum}:${sortedBibKeys.join(',')}`);
+    const titleSalt = fastHash(
+      `${ctx.docTitle ?? ''}|${ctx.docAuthor ?? ''}|${ctx.docDate ?? ''}`,
+    );
 
-    // Pass 2: Render ONLY dirty blocks (cached by block raw hash + dependent salt!)
+    const refScanRe = /\\(?:ref|eqref|autoref|cref|Cref)\{([^}]+)\}/g;
+
+    // Pass 2: Fine-grained dependency-hashed rendering!
+    // A block ONLY re-renders if its own raw content, its own counter, its referenced
+    // \ref / \cite resolved values, or macros actually changed!
     const renderedBlocks: RenderedBlock[] = [];
     let dirtyCount = 0;
 
     for (const blk of orderedBlocks) {
-      const dependsOnGlobal =
-        blk.kind === 'toc' ||
-        blk.kind === 'bibliography' ||
-        blk.kind === 'title' ||
-        blk.raw.includes('\\ref{') ||
-        blk.raw.includes('\\eqref{') ||
-        blk.raw.includes('\\cite') ||
-        blk.raw.includes('\\parencite') ||
-        blk.raw.includes('\\textcite');
+      let depSalt = 0;
+      if (blk.kind === 'toc') {
+        depSalt = tocSalt;
+      } else if (blk.kind === 'bibliography') {
+        depSalt = bibSalt;
+      } else if (blk.kind === 'title') {
+        depSalt = titleSalt;
+      } else {
+        // Hash ONLY the specific resolved \ref and \cite values this block actually uses!
+        let depStr = '';
+        if (blk.raw.includes('ref{')) {
+          refScanRe.lastIndex = 0;
+          let rm: RegExpExecArray | null;
+          while ((rm = refScanRe.exec(blk.raw)) !== null) {
+            const k = rm[1].trim();
+            depStr += `R:${k}=${labelNumbers.get(k)?.number ?? '?'};`;
+          }
+        }
+        if (blk.raw.includes('cite')) {
+          citeScanRe.lastIndex = 0;
+          let cm: RegExpExecArray | null;
+          while ((cm = citeScanRe.exec(blk.raw)) !== null) {
+            for (const k of cm[1].split(',')) {
+              const tk = k.trim();
+              if (tk) depStr += `C:${tk}=${citationNumber.get(tk) ?? '?'};`;
+            }
+          }
+        }
+        if (depStr) depSalt = fastHash(depStr);
+      }
 
       const num = blockNumbers.get(blk.localId) ?? '';
       const renderHash = fastHash(
-        `${blk.hash}:${num}:${macroHash}:${dependsOnGlobal ? globalSalt : 0}`,
+        `${blk.hash}:${num}:${macroHash}:${depSalt}`,
       );
 
       const prev = this.renderedCache.get(blk.localId);
@@ -1397,8 +1438,15 @@ export class IncrementalLiveEngine {
     if (
       !trimmed ||
       /\n\s*\n/.test(trimmed) ||
-      /\\(section|subsection|chapter|label|begin\{|end\{|input|include|newcommand|cite|parencite|textcite|addbibresource)/.test(trimmed)
+      /\\(section|subsection|subsubsection|chapter|part|label|begin\{|end\{|input|include|newcommand|renewcommand|DeclareMathOperator|addbibresource|bibliography)/.test(trimmed)
     ) {
+      return null;
+    }
+
+    // Only bail out of fast path if citation keys inside this paragraph actually changed!
+    const extractCiteSig = (s: string) =>
+      (s.match(/\\(?:cite|parencite|textcite|autocite|footcite|fullcite|citep|citet)\*?(?:\[[^\]]*\])*\{[^}]*\}/g) || []).join('|');
+    if (extractCiteSig(trimmed) !== extractCiteSig(targetRaw.raw)) {
       return null;
     }
 

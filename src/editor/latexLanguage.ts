@@ -124,7 +124,7 @@ const latexStreamParser: StreamParser<TexState> = {
           return 'link';
         }
         if (/^\\(newcommand|renewcommand|providecommand|DeclareMathOperator|def)$/.test(cmd)) {
-          return 'def';
+          return 'macroName';
         }
         return state.inMath ? 'operator' : 'tagName';
       }
