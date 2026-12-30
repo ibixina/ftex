@@ -393,7 +393,7 @@ export function createStressManuscriptProject(id = 'proj-stress-100p'): Project 
       lines.push(`\\begin{tikzpicture}[node distance=1.2cm]`);
       lines.push(`  \\node[draw, rounded corners, fill=blue!8] (a) {Ch.${ch} Input};`);
       lines.push(`  \\node[draw, rounded corners, fill=teal!10, right=of a] (b) {Hash Cache};`);
-      lines.push(`  \\node[draw, rounded corners, fill=amber!10, right=of b] (c) {Page Slot};`);
+      lines.push(`  \\node[draw, rounded corners, fill=orange!10, right=of b] (c) {Page Slot};`);
       lines.push(`  \\draw[->] (a) -- (b);`);
       lines.push(`  \\draw[->] (b) -- (c);`);
       lines.push(`\\end{tikzpicture}`);
@@ -430,10 +430,14 @@ export function createStressManuscriptProject(id = 'proj-stress-100p'): Project 
     'main.tex',
     String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{xcolor}
 \usepackage{tikz}
+\usetikzlibrary{positioning}
 \usepackage[backend=biber,style=numeric,sorting=nyt]{biblatex}
 \usepackage{hyperref}
 

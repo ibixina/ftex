@@ -279,17 +279,24 @@ class WasmTexService {
       }
     }
 
-    // Automatic T1 bitmap font fallback: if a user's document loads [T1]{fontenc} without
-    // a vector font package and hits missing cm-super PK font (e.g. ecxc1095), inject lmodern!
+    // Automatic PK bitmap font fallback: if a user's document triggers missing cm-super/TS1
+    // PK bitmap fonts (ec*, tc*, sf*), automatically inject lmodern Type-1 vector fonts!
     if (
       !result.success &&
-      /Font ec[a-z0-9]+ at \d+ not found/i.test(`${result.error || ''} ${result.log || ''}`) &&
+      /Font (?:ec|tc|sf)[a-z0-9]+ at \d+ not found/i.test(`${result.error || ''} ${result.log || ''}`) &&
       !/\\usepackage(?:\[[^\]]*\])?\{lmodern\}/.test(mainSource)
     ) {
-      mainSource = mainSource.replace(
-        /(\\usepackage(?:\[[^\]]*\])?\{fontenc\})/,
-        '$1\n\\usepackage{lmodern}',
-      );
+      if (/\\usepackage(?:\[[^\]]*\])?\{fontenc\}/.test(mainSource)) {
+        mainSource = mainSource.replace(
+          /(\\usepackage(?:\[[^\]]*\])?\{fontenc\})/,
+          '$1\n\\usepackage{lmodern}',
+        );
+      } else {
+        mainSource = mainSource.replace(
+          /(\\documentclass(?:\[[^\]]*\])?\{[^}]+\})/,
+          '$1\n\\usepackage{lmodern}',
+        );
+      }
       result = await runCompile();
     }
 
